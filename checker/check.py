@@ -15,9 +15,11 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 
-from records import RECORD_LENGTH, cases, random_accounts, record
+from records import (RECORD_LENGTH, cases, mainframe_format, many_accounts, random_accounts,
+                     record)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -109,7 +111,7 @@ def show(result):
     return lines
 
 
-def write_report(programs, precorrection):
+def write_report(programs, precorrection, run1_ebcdic):
     names = [name for name, _ in programs[1:]]
     out = [
         "# What the checker found",
@@ -160,8 +162,9 @@ def write_report(programs, precorrection):
     want_lines, want_values = original.output.splitlines(), values(original.output)
     out += [
         "", f"## {count:,} random accounts", "",
-        "Ordinary deposits and loans, made from a fixed seed. The last line of a report is its",
-        "totals line.", "",
+        "Ordinary deposits and loans, made from a fixed seed. The fields the COBOL never reads vary",
+        "too, so a translation that uses one shows up here. The last line of a report is its totals",
+        "line.", "",
         "| Program | Lines written | Lines with the same bytes | Lines with the same values |",
         "| --- | --- | --- | --- |",
         f"| COBOL | {len(want_lines):,} | | |",
@@ -172,9 +175,72 @@ def write_report(programs, precorrection):
         same_values = sum(a == b for a, b in zip(want_values, got))
         stopped = f" (stopped: {result.error})" if result.code != 0 else ""
         out.append(f"| {label} | {len(lines):,}{stopped} | {same:,} | {same_values:,} |")
+    out += mainframe_section(programs, run1_ebcdic, data, original)
+    out += counter_section(programs)
     out += precorrection_section(precorrection, data)
     out += ["", "## Reports that differ in more than layout", "", *details]
     return "\n".join(out).rstrip() + "\n"
+
+
+def packed_cents(data):
+    digits = data.hex()
+    return int(digits[:-1]) * (-1 if digits[-1] == "d" else 1)
+
+
+def balances(output, encoding):
+    """Every balance in a report, in cents."""
+    text = output.decode(encoding)
+    return [int(Decimal(amount) * 100) for amount in re.findall(r"BAL= *(-?\d+\.\d\d)", text)]
+
+
+def mainframe_section(programs, run1_ebcdic, data, original):
+    """The translations read the random accounts as a mainframe would store them."""
+    records = [data[i:i + RECORD_LENGTH] for i in range(0, len(data), RECORD_LENGTH)]
+    before = [packed_cents(r[41:47]) for r in records]
+    deposits = [i for i, r in enumerate(records) if r[40:41] == b"D"]
+    converted = mainframe_format(data)
+    _, (run1, run1_command), (run2, run2_command) = programs
+    rows = [(run1, run1_command, "latin-1"),
+            (f"{run1}, with its `ENCODING` set to IBM037", run1_ebcdic, "cp037"),
+            (run2, run2_command, "latin-1")]
+    results = run_all([(command, converted) for _, command, _ in rows])
+
+    out = [
+        "", "## The same accounts in mainframe format", "",
+        "A mainframe stores text in EBCDIC, where the `D` that marks a deposit is a different byte.",
+        "This is the same file with its text fields converted to EBCDIC (code page 037). The packed",
+        "and binary numbers are unchanged.", "",
+        "The COBOL row is GnuCOBOL reading the ordinary file, because the COBOL compiled on a PC looks",
+        "for an ordinary `D` too. No IBM mainframe has confirmed this result.", "",
+        "| Program | File | Accounts reported | Deposits paid interest | Total interest | How it ended |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    finished = [("COBOL", "ordinary", original, "latin-1")]
+    finished += [(label, "mainframe", r, enc) for (label, _, enc), r in zip(rows, results)]
+    for label, file, result, encoding in finished:
+        after = balances(result.output, encoding)
+        ending = f"stopped: {result.error}" if result.code != 0 else "no error"
+        if len(after) == len(records):
+            interest = [after[i] - before[i] for i in deposits]
+            paid = f"{sum(x != 0 for x in interest):,} of {len(deposits):,}"
+            total = f"{Decimal(sum(interest)) / 100:,.2f}"
+        else:
+            paid = total = ""
+        out.append(f"| {label} | {file} | {len(after):,} | {paid} | {total} | {ending} |")
+    return out
+
+
+def counter_section(programs):
+    """More accounts than PIC 9(05) can count."""
+    data = many_accounts()
+    out = [
+        "", "## 100,000 accounts", "",
+        "The COBOL counts accounts in five digits, so its count rolls over to zero here.", "",
+        "| Program | Totals line |", "| --- | --- |",
+    ]
+    for (label, _), result in zip(programs, run_all([(command, data) for _, command in programs])):
+        out.append(f"| {label} | `{result.output.splitlines()[-1].decode('ascii')}` |")
+    return out
 
 
 def precorrection_section(command, random_data):
@@ -212,6 +278,14 @@ PLANTED = [
     ("interest paid on every account type", "AcctProc.java",
      "if (acctRecord.isAcctDeposit())", "if (true)", {VALUES}),
     ("minus sign ignored", "CobolCodec.java", "if (sign == 0x0D || sign == 0x0B)", "if (false)", {VALUES}),
+    ("no interest at 90 or more overdraft days", "AcctProc.java", "if (acctRecord.isAcctDeposit())",
+     "if (acctRecord.isAcctDeposit() && acctRecord.overdraftDays() < 90)", {VALUES}),
+    ("no interest without activity in 2026", "AcctProc.java", "if (acctRecord.isAcctDeposit())",
+     "if (acctRecord.isAcctDeposit() && acctRecord.lastActivityDate() >= 20260101L)", {VALUES}),
+    ("no interest for one tier", "AcctProc.java", "if (acctRecord.isAcctDeposit())",
+     'if (acctRecord.isAcctDeposit() && !"T2".equals(acctRecord.depTierCode()))', {VALUES}),
+    ("counter never rolls over", "PictureEditor.java", "if (s.length() > digits) {",
+     "if (false) {", {VALUES}),
     ("counters lose their zero padding", "PictureEditor.java", "sb.append('0');", "", {LAYOUT}),
 ]
 
@@ -219,6 +293,7 @@ PLANTED = [
 def selftest(cobol, scratch):
     missed = 0
     inputs = [(name, data) for name, _, data in cases() if name != "cut-off-file"]
+    inputs += [("random accounts", random_accounts()), ("100,000 accounts", many_accounts())]
     names = [name for name, _ in inputs]
     originals = dict(zip(names, run_all([(cobol, data) for _, data in inputs])))
     for number, (mistake, file, old, new, expected) in enumerate(PLANTED):
@@ -263,7 +338,19 @@ def main():
             build_java(source, scratch / name)
             commands[name] = ["java", "-cp", str(scratch / name), main_class]
         programs = [("COBOL", cobol)] + [(name, commands[name]) for name, _, _ in TRANSLATIONS]
-        report = write_report(programs, commands[PRECORRECTION[0]])
+
+        # run1's CobolCodec.java says to change this constant for a file off a mainframe.
+        edited, setting = scratch / "run1-ebcdic-source", 'Charset.forName("ISO-8859-1")'
+        shutil.copytree(REPO / "run1", edited)
+        codec = (edited / "CobolCodec.java").read_text(encoding="utf-8")
+        if codec.count(setting) != 1:
+            sys.exit("cannot find run1's ENCODING constant")
+        (edited / "CobolCodec.java").write_text(
+            codec.replace(setting, 'Charset.forName("IBM037")'), encoding="utf-8")
+        build_java(edited, scratch / "run1-ebcdic")
+        run1_ebcdic = ["java", "-cp", str(scratch / "run1-ebcdic"), "legacybridge.demo.AcctProc"]
+
+        report = write_report(programs, commands[PRECORRECTION[0]], run1_ebcdic)
 
     if option == "--verify":
         if not REPORT.exists() or REPORT.read_text(encoding="utf-8") != report:

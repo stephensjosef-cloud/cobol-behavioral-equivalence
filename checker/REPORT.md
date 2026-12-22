@@ -45,14 +45,41 @@ run2's extra year-to-date total, shows up here only when it also breaks somethin
 
 ## 10,000 random accounts
 
-Ordinary deposits and loans, made from a fixed seed. The last line of a report is its
-totals line.
+Ordinary deposits and loans, made from a fixed seed. The fields the COBOL never reads vary
+too, so a translation that uses one shows up here. The last line of a report is its totals
+line.
 
 | Program | Lines written | Lines with the same bytes | Lines with the same values |
 | --- | --- | --- | --- |
 | COBOL | 10,001 | | |
 | run1 | 10,001 | 10,001 | 10,001 |
 | run2 | 10,001 | 0 | 10,001 |
+
+## The same accounts in mainframe format
+
+A mainframe stores text in EBCDIC, where the `D` that marks a deposit is a different byte.
+This is the same file with its text fields converted to EBCDIC (code page 037). The packed
+and binary numbers are unchanged.
+
+The COBOL row is GnuCOBOL reading the ordinary file, because the COBOL compiled on a PC looks
+for an ordinary `D` too. No IBM mainframe has confirmed this result.
+
+| Program | File | Accounts reported | Deposits paid interest | Total interest | How it ended |
+| --- | --- | --- | --- | --- | --- |
+| COBOL | ordinary | 10,000 | 5,008 of 5,008 | 113,102,461.94 | no error |
+| run1 | mainframe | 10,000 | 0 of 5,008 | 0.00 | no error |
+| run1, with its `ENCODING` set to IBM037 | mainframe | 10,000 | 0 of 5,008 | 0.00 | no error |
+| run2 | mainframe | 0 |  |  | stopped: IllegalArgumentException |
+
+## 100,000 accounts
+
+The COBOL counts accounts in five digits, so its count rolls over to zero here.
+
+| Program | Totals line |
+| --- | --- |
+| COBOL | `PROCESSED=00000  OVERDRAWN=00000` |
+| run1 | `PROCESSED=00000  OVERDRAWN=00000` |
+| run2 | `PROCESSED=100000 OVERDRAWN=0` |
 
 ## run1-precorrection
 

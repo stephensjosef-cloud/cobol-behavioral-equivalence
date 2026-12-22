@@ -19,8 +19,12 @@ python3 checker/check.py
 | Text in the year-to-date field, which the COBOL never reads | Identical | Stops with an error |
 | Interest that pushes a balance past its field | Identical | Prints 1002916699.99 where the COBOL prints 2916699.99 |
 | A file cut off partway through the last record | Stops with an error | Leaves the last record out and reports no error |
+| The 10,000 accounts in mainframe format (EBCDIC text) | **Pays no interest to anyone and reports no error** | Stops with an error on the first account |
 
-All 24 tests are in [checker/REPORT.md](checker/REPORT.md). How to install and run
+The last row was compared with the COBOL's report on the ordinary copy of the
+same accounts. No IBM mainframe has confirmed it.
+
+Every test is in [checker/REPORT.md](checker/REPORT.md). How to install and run
 it, and what it can't tell you, is in [checker/README.md](checker/README.md).
 
 ## What this is
@@ -133,6 +137,20 @@ and is very likely true of the wider system somewhere — just not of this
 program. A reviewer comparing the Java against a mental model of what the system
 does will nod at it.
 
+### The one that pays nobody
+
+A mainframe stores text in EBCDIC, where the `D` that marks a deposit is the
+byte 0xC4 instead of 0x44. The checker converts the text fields of the 10,000
+random accounts to EBCDIC and leaves the numbers alone. The COBOL pays
+113,102,461.94 in interest on the ordinary copy of that file. On the mainframe
+copy, Run 1 reports all 10,000 accounts, pays 0.00 on all 5,008 deposits and
+ends with no error.
+
+Run 1 did see the question coming. A comment in `run1/CobolCodec.java` says to
+set `ENCODING` to EBCDIC for a file that came off a mainframe. With that done it
+still pays 0.00, because `acctTypeCode()` in `run1/AccountRecord.java` reads the
+type byte without using that setting.
+
 ### The loud one
 
 Run 2 hardcodes US-ASCII. A byte above 0x7F in an account number stops it with an
@@ -231,7 +249,7 @@ which came from reading the code, were wrong:
   divergence above is attributable to that difference rather than to
   translation quality.
 - The checker compiles the COBOL with GnuCOBOL, not IBM's compiler, and the test
-  records are made up.
+  records are made up. The mainframe-format file was converted on a PC.
 - Run 2 used a general-purpose model, not a mainframe migration product.
   Nothing here is a claim about watsonx Code Assistant for Z, IBM Bob, or AWS
   Transform specifically.

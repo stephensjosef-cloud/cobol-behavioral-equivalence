@@ -14,7 +14,7 @@ python3 checker/check.py
 |---|---|
 | `python3 checker/check.py` | Runs everything and writes `REPORT.md` |
 | `python3 checker/check.py --verify` | Runs everything and fails if `REPORT.md` would change |
-| `python3 checker/check.py --selftest` | Plants five known mistakes in a copy of `run1/` and fails if one gets past the comparison |
+| `python3 checker/check.py --selftest` | Plants nine known mistakes in a copy of `run1/` and fails if one gets past the comparison |
 
 `records.py` builds the test records from the copybook. Each one is labeled with
 what it covers.
@@ -22,7 +22,9 @@ what it covers.
 ## What it can't tell you
 
 - **What a mainframe would do.** The COBOL is compiled with GnuCOBOL's IBM
-  setting, not IBM's compiler. Three tests depend on that most: `blank-balance`,
+  setting, not IBM's compiler. The mainframe-format file is made by converting
+  the text fields on a PC, and its COBOL figure comes from the ordinary copy.
+  Three other tests depend on that most: `blank-balance`,
   where a mainframe may stop on invalid packed data, `cut-off-file`, where
   GnuCOBOL fills the missing bytes from the record before, and `overflow`.
 - **What never reaches the report file.** `run2` adds interest to a

@@ -15,8 +15,8 @@ def packed(unscaled, size, sign=None):
     return bytes.fromhex(digits + sign)
 
 
-def record(number="D000000001", kind="D", balance=100000, apr=3500, days=0, name=b"TEST HOLDER",
-           ytd=12345, balance_bytes=None, ytd_bytes=None, detail=None):
+def record(number="D000000001", kind="D", balance=100000, apr=3500, days=0, date="20260801",
+           name=b"TEST HOLDER", ytd=12345, tier=b"T1", balance_bytes=None, ytd_bytes=None, detail=None):
     """One 79-byte record. balance is in cents; apr is in hundred-thousandths,
     so 3500 is stored as 0.03500."""
     if isinstance(number, str):
@@ -25,7 +25,7 @@ def record(number="D000000001", kind="D", balance=100000, apr=3500, days=0, name
         if kind == "L":
             detail = packed(5000000, 6) + b"360"
         else:
-            detail = (ytd_bytes or packed(ytd, 5)) + b"T1"
+            detail = (ytd_bytes or packed(ytd, 5)) + tier
     out = b"".join([
         number.ljust(10),                       # ACCT-NUMBER         X(10)
         name.ljust(30),                         # ACCT-HOLDER-NAME    X(30)
@@ -33,7 +33,7 @@ def record(number="D000000001", kind="D", balance=100000, apr=3500, days=0, name
         balance_bytes or packed(balance, 6),    # CURR-BAL            S9(9)V99 COMP-3
         packed(apr, 4),                         # APR-RATE            S9(2)V9(5) COMP-3
         struct.pack(">h", days),                  # OVERDRAFT-DAYS      S9(4) COMP
-        b"20260801",                            # LAST-ACTIVITY-DATE  9(08)
+        date.encode("ascii"),                   # LAST-ACTIVITY-DATE  9(08)
         detail.ljust(18),                       # ACCT-DETAIL         X(18)
     ])
     if len(out) != RECORD_LENGTH:
@@ -87,8 +87,38 @@ def cases():
 
 
 def random_accounts(count=10000, seed=1):
-    """Ordinary deposit and loan records. The seed is fixed, so the bytes never change."""
-    rng = random.Random(seed)
+    """Ordinary deposit and loan records. The seed is fixed, so the bytes never change.
+
+    ACCTPROC never reads the name, overdraft days, date, year-to-date total or tier. They
+    vary here so that a translation using one of them to decide something gives itself away.
+    They have their own generator, so changing them never changes a balance or a rate."""
+    rng, unused = random.Random(seed), random.Random(seed + 1)
     return b"".join(
-        record(f"{i:010d}", rng.choice("DL"), rng.randint(-10**8, 10**9), rng.randint(0, 12000))
+        record(f"{i:010d}", rng.choice("DL"), rng.randint(-10**8, 10**9), rng.randint(0, 12000),
+               name=unused.choice([b"A SMITH", b"B JONES", b"C LEE"]),
+               days=unused.choice([0, 0, 0, 5, 30, 95, 120]),
+               date=f"{unused.randint(2019, 2026)}{unused.randint(1, 12):02d}{unused.randint(1, 28):02d}",
+               ytd=unused.randint(0, 999999),
+               tier=unused.choice([b"T1", b"T2", b"T3"]))
         for i in range(count))
+
+
+def many_accounts(count=100000):
+    """One more account than the COBOL's five-digit counter can count."""
+    return record() * count
+
+
+# The fields that hold text: number, name and type, then the date. ACCT-DETAIL is left
+# alone. It mixes text with packed digits, and ACCTPROC never reads it.
+TEXT_FIELDS = ((0, 41), (53, 61))
+
+
+def mainframe_format(data):
+    """The same records with their text in EBCDIC (code page 037), as a mainframe stores it.
+    The packed and binary fields are the same bytes on both."""
+    out = bytearray(data)
+    for start in range(0, len(data), RECORD_LENGTH):
+        for first, end in TEXT_FIELDS:
+            text = data[start + first:start + end].decode("ascii")
+            out[start + first:start + end] = text.encode("cp037")
+    return bytes(out)
