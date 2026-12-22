@@ -1,6 +1,30 @@
 # The third test
 
-Status: not run yet. These rules were written before any answer was asked for.
+Status: Claude's 30 answers are in and scored. Gemini's haven't been run. The rules
+below were written before any answer was asked for (commit `d9b2a30`).
+
+## The result so far
+
+With Claude, the file setting fixed it. The comments made no difference that ten
+tries could show. Every answer is in [answers/](answers/) and its score is in
+[RESULTS.md](RESULTS.md).
+
+| Version | File setting | Comments | Right on the real file |
+|---|---|---|---|
+| A | Lines of text | Original | 0 of 10 |
+| C | Fixed records | Original | 10 of 10 |
+| B | Fixed records | Explaining | 10 of 10 |
+
+All ten version A translations were right on the file of lines, so they did what
+the setting said. On the real file, eight stopped with an error and two reported
+one account of 10,000 and no error. The COBOL compiled with that same wrong
+setting also reports one account of 10,000 and no error.
+
+All ten version A answers warned that this setting is risky for binary data. None
+of the ten programs could read the real file.
+
+What this doesn't show: whether Gemini, or the models used in August, would do the
+same.
 
 ## The question
 

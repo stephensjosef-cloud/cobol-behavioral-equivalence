@@ -73,7 +73,7 @@ of the experiment, and it accounts for part of what follows.
 | `cobol/ACCTPROC.cbl` | The COBOL program under migration |
 | `cobol/ACCTPROC-precorrection.cbl` | The original fixture, declaring `LINE SEQUENTIAL`. What `run1-precorrection/` was generated against. |
 | `cobol/ACCTPROC-clause-only.cbl` | The original fixture with only the `ORGANIZATION` clause changed. For the third test. |
-| `third-test/` | The third test: its rules, and the scripts that run and score it. Not run yet. |
+| `third-test/` | The third test: its rules, and the scripts and every answer. Claude is done, Gemini is not. |
 | `run1/` | Translation 1, against the corrected fixture |
 | `run2/` | Translation 2, independent vendor, against the corrected fixture |
 | `run1-precorrection/` | Translation 1, against the original fixture. See below. |
@@ -178,7 +178,8 @@ The other tool's translation of this fixture was judged unusable for the same re
 but it isn't in this repo, so that half can't be checked here.
 
 Both translations of the corrected fixture were substantially correct. Whether
-the ORGANIZATION clause alone was sufficient is an open question, stated below.
+the ORGANIZATION clause alone was sufficient was an open question. The third test,
+below, answers it for Claude.
 
 Both fixtures are here, and diffing them shows something worth being explicit
 about: two things changed, not one. The ORGANIZATION clause, and a header
@@ -190,9 +191,14 @@ comments are a live alternative explanation and I did not control for them.
 
 A third fixture, identical to the pre-correction file except for the
 ORGANIZATION clause, would separate the two. It is now in the repo as
-`cobol/ACCTPROC-clause-only.cbl`, and [third-test/](third-test/README.md) holds
-the rules and the scripts for running it ten times per version with each AI. It
-has not been run yet. Whatever it shows gets published here.
+`cobol/ACCTPROC-clause-only.cbl`, and [third-test/](third-test/README.md) runs
+each version ten times per AI, under rules written before the first run.
+
+With Claude, the ORGANIZATION clause was enough. The original fixture gave 0 right
+out of 10. Changing only the clause gave 10 out of 10, and so did adding the
+comments. All ten translations of the original warned that its setting was risky
+for binary data, and none could read the real file. Gemini has not been run yet.
+Whatever it shows gets published here.
 
 Everything in `run1-precorrection/` was generated against the pre-correction
 fixture; everything in `run1/` and `run2/` against the corrected one. Comments

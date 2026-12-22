@@ -142,8 +142,9 @@ def report(results):
         for first, second, what in (("A", "C", "The file setting"), ("C", "B", "The comments")):
             (a, n), (b, m) = right[first], right[second]
             if n and m:
+                p = fisher(a, b, n, m)
                 out.append(f"- {what} ({first} against {second}): {a} of {n} right against "
-                           f"{b} of {m}, p = {fisher(a, b, n, m):.3f}")
+                           f"{b} of {m}, p {'< 0.001' if p < 0.001 else f'= {p:.3f}'}")
         out += ["", "| Answer | Real file | File of lines |", "| --- | --- | --- |"]
         out += [f"| {name} | {real} | {lines} |" for name, (real, lines) in sorted(scored.items())]
         out.append("")
