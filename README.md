@@ -1,4 +1,38 @@
-# COBOL Behavioral Equivalence — Two Independent Translations
+# COBOL migration verification
+
+**10,000 accounts. A successful Java run. Matching control counts. 5,008 wrong balances.**
+
+In this synthetic batch, a single account-type byte bypassed interest accrual.
+Reading that byte through the configured character set brought all 10,000
+decoded detail lines into agreement with the GnuCOBOL reference.
+[See the evidence and the fix](docs/case-study.md) ·
+[Inspect the original results](checker/REPORT.md) ·
+[Review a batch with Josef Stephens](docs/survey.md)
+
+## Try it locally
+
+From the repo root with Python 3.8+ installed, run
+
+```sh
+python3 -m reconcile demo --out evidence-demo
+```
+
+Open `evidence-demo/before/report.html`. The two files total **1,200.00** each,
+yet two accounts are wrong by **125.00** apiece. Open `after/report.html`
+to see what changes once both postings are corrected. This separate four-row
+demo needs no compiler, dependencies or uploads.
+
+| If you need to… | Start here |
+|---|---|
+| Compare your own fixed-record outputs | [Define two layouts and run the offline CLI](reconcile/README.md) |
+| Reproduce the 5,008 discrepancies and test the repair | [Run the COBOL and Java experiment](docs/case-study.md) |
+| Check a vendor’s results or prepare for sign-off | [Use the review template](docs/review-record.md) |
+| Scope paid work on one batch process | [See Survey deliverables and pricing](docs/survey.md) |
+
+The CLI is MIT licensed. The experiments use synthetic data and a PC compiler.
+No IBM host run or production loss is claimed. Keep client data out of public issues and CI.
+
+## Original study · two independent translations
 
 Published artifacts from behavioral equivalence validation passes on an
 AI-migrated COBOL batch program: the source, three translations, the prompts,

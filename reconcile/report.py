@@ -62,6 +62,8 @@ th:first-child,td:first-child{{text-align:left}}dd{{font:12px monospace;overflow
 <h1>{heading}</h1><p>{source_note}</p><section>{cards}</section>
 <p>Gate · {result['policy']} &nbsp; / &nbsp; File hashes {'agree' if result['same_bytes'] else 'differ'}
 &nbsp; / &nbsp; Key · {escape(' + '.join(result['keys']))}</p>
+<p>Expected rows per side · {result['expected_rows'] or 'No independent count supplied'}
+&nbsp; / &nbsp; Review reasons · {', '.join(result['reasons']) or 'None'}</p>
 <h2>Numeric controls</h2>{money or '<p>No non-key numeric fields.</p>'}
 <p>Sums include all rows on each side. Deltas use paired rows only. Net is candidate minus legacy.
 Absolute Δ adds individual differences without cancellation. Units follow the layout. No loss estimate is implied.</p>

@@ -12,6 +12,7 @@ python3 checker/check.py
 
 | Command | What it does |
 |---|---|
+| `python3 checker/repair.py --out evidence-repair` | Reproduce the CP037 failure and verify a repair in a temporary copy. [Case study](../docs/case-study.md) |
 | `python3 checker/check.py` | Runs everything and writes `REPORT.md` |
 | `python3 checker/check.py --verify` | Runs everything and fails if `REPORT.md` would change |
 | `python3 checker/check.py --selftest` | Plants nine known mistakes in a copy of `run1/` and fails if one gets past the comparison |

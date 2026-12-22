@@ -169,3 +169,27 @@ class Comparison(unittest.TestCase):
         self.assertEqual(cli(self.right, "bad"), 2)
         self.assertTrue((self.root / "bad/INCOMPLETE").is_file())
         self.assertFalse((self.root / "bad/report.json").exists())
+
+    def test_identical_omissions_need_external_count(self):
+        self.left.write_bytes(self.left.read_bytes()[:-16])
+        self.right.write_bytes(self.right.read_bytes()[:-25])
+        self.assertEqual(self.check()["decision"], "MATCH")
+        result = compare(self.raw, self.left, self.right, io.BytesIO(), expected=4)
+        self.assertEqual(result["decision"], "REVIEW")
+        self.assertEqual(result["reasons"], ["legacy_count", "candidate_count"])
+        with self.assertRaises(Invalid):
+            compare(self.raw, self.left, self.right, io.BytesIO(), expected=-1)
+
+    def test_replay_detects_modified_evidence(self):
+        def replay(folder, prior=None):
+            args = ["compare", str(CONTRACT), str(self.left), str(self.before),
+                    "--expect-rows", "4", "--out", str(self.root / folder)]
+            if prior:
+                args += ["--verify-against", str(self.root / prior)]
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                return main(args)
+        self.assertEqual(replay("prior"), 1)
+        self.assertEqual(replay("repeat", "prior"), 1)
+        (self.root / "prior/findings.jsonl").write_text("changed")
+        self.assertEqual(replay("different", "prior"), 2)
+        self.assertTrue((self.root / "different/INCOMPLETE").exists())

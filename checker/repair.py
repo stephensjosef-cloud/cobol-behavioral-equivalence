@@ -38,7 +38,8 @@ def experiment(reference, scratch, destination):
         candidate.write_bytes(detail)
         out = destination / stage
         done = subprocess.run([sys.executable, "-m", "reconcile", "compare",
-                               "examples/acctproc.json", legacy, candidate, "--out", out], cwd=REPO)
+                               "examples/acctproc.json", legacy, candidate, "--out", out,
+                               "--expect-rows", "10000"], cwd=REPO)
         if done.returncode != (0 if repair else 1):
             sys.exit(f"{stage}: unexpected comparison outcome")
         summary = json.loads((out / "report.json").read_bytes())

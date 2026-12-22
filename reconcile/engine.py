@@ -42,7 +42,9 @@ def records(path, side, fields, keys, metadata):
                       "fields": [asdict(f) for f in fields.values()]}
 
 
-def compare(raw, legacy, candidate, findings, strict=False):
+def compare(raw, legacy, candidate, findings, strict=False, expected=None):
+    require(expected is None or (type(expected) is int and expected > 0),
+            "expected row count must be positive")
     old, new, keys = contract(raw)
     require(not legacy.samefile(candidate), "supply two distinct extract files")
     sources, baseline, seen = {}, {}, set()
@@ -94,13 +96,17 @@ def compare(raw, legacy, candidate, findings, strict=False):
     for name, metrics in totals.items():
         totals[name] = {k: fixed(v, old[name].scale) for k, v in metrics.items()}
     same_bytes = sources["legacy"]["sha256"] == sources["candidate"]["sha256"]
-    matched = not any(counts[k] for k in ("changed", "extra", "missing", "shifted"))
-    passed = matched and (same_bytes or not strict)
+    reasons = [k for k in ("changed", "extra", "missing", "shifted") if counts[k]]
+    if expected is not None:
+        reasons.extend(side + "_count" for side, src in sources.items() if src["records"] != expected)
+    if strict and not same_bytes:
+        reasons.append("bytes")
     code = hashlib.sha256()
     for module in sorted(Path(__file__).parent.glob("*.py")):
         code.update(module.name.encode())
         code.update(hashlib.sha256(module.read_bytes()).digest())
-    return dict(version=1, decision="MATCH" if passed else "REVIEW",
+    return dict(version=1, decision="REVIEW" if reasons else "MATCH",
+                expected_rows=expected, reasons=reasons,
                 policy="values+order+bytes" if strict else "values+order",
                 same_bytes=same_bytes, sources=sources, keys=keys, counts=counts,
                 changed_by_field=differences, numeric=totals, examples=examples,
