@@ -49,6 +49,24 @@ def build_java(source, target):
     build(["javac", "-encoding", "UTF-8", "-d", target, *sorted(source.glob("*.java"))])
 
 
+def run1_variant(scratch, name, repair=False):
+    """Build a CP037 variant without editing any published translation."""
+    source = scratch / (name + "-source")
+    shutil.copytree(REPO / "run1", source)
+    edits = [("CobolCodec.java", 'Charset.forName("ISO-8859-1")', 'Charset.forName("IBM037")')]
+    if repair:
+        edits.append(("AccountRecord.java", "(char) (image[OFF_TYPE_CODE] & 0xFF)",
+                      "CobolCodec.getAlphanumeric(image, OFF_TYPE_CODE, 1).charAt(0)"))
+    for filename, old, new in edits:
+        path = source / filename
+        text = path.read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            sys.exit(f"cannot locate unique edit in {filename}")
+        path.write_text(text.replace(old, new), encoding="utf-8")
+    build_java(source, scratch / name)
+    return ["java", "-cp", str(scratch / name), "legacybridge.demo.AcctProc"]
+
+
 def run(command, data):
     """Run one program in its own empty folder, holding only ACCTREC.DAT."""
     with tempfile.TemporaryDirectory() as folder:
@@ -339,17 +357,7 @@ def main():
             commands[name] = ["java", "-cp", str(scratch / name), main_class]
         programs = [("COBOL", cobol)] + [(name, commands[name]) for name, _, _ in TRANSLATIONS]
 
-        # run1's CobolCodec.java says to change this constant for a file off a mainframe.
-        edited, setting = scratch / "run1-ebcdic-source", 'Charset.forName("ISO-8859-1")'
-        shutil.copytree(REPO / "run1", edited)
-        codec = (edited / "CobolCodec.java").read_text(encoding="utf-8")
-        if codec.count(setting) != 1:
-            sys.exit("cannot find run1's ENCODING constant")
-        (edited / "CobolCodec.java").write_text(
-            codec.replace(setting, 'Charset.forName("IBM037")'), encoding="utf-8")
-        build_java(edited, scratch / "run1-ebcdic")
-        run1_ebcdic = ["java", "-cp", str(scratch / "run1-ebcdic"), "legacybridge.demo.AcctProc"]
-
+        run1_ebcdic = run1_variant(scratch, "run1-ebcdic")
         report = write_report(programs, commands[PRECORRECTION[0]], run1_ebcdic)
 
     if option == "--verify":

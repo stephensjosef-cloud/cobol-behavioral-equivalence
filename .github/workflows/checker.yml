@@ -22,3 +22,9 @@ jobs:
         run: python3 checker/check.py --verify
       - name: The checker catches planted mistakes
         run: python3 checker/check.py --selftest
+      - name: Exercise reconciliation, input rejection and two-sided controls
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 -m reconcile demo --out evidence-demo
+      - name: Reconcile the CP037 failure and repair against GnuCOBOL
+        run: python3 checker/repair.py --out evidence-repair

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "key": ["account"],
+  "legacy": {
+    "encoding": "ascii",
+    "length": 32,
+    "fields": [
+      {"name": "account", "width": 10, "type": "text"},
+      {"name": "spaces", "width": 2, "type": "text"},
+      {"name": "type", "width": 1, "type": "text"},
+      {"name": "label", "width": 6, "type": "text"},
+      {"name": "balance", "width": 13, "type": "decimal", "scale": 2}
+    ]
+  },
+  "candidate": {
+    "encoding": "cp037",
+    "length": 32,
+    "fields": [
+      {"name": "account", "width": 10, "type": "text"},
+      {"name": "spaces", "width": 2, "type": "text"},
+      {"name": "type", "width": 1, "type": "text"},
+      {"name": "label", "width": 6, "type": "text"},
+      {"name": "balance", "width": 13, "type": "decimal", "scale": 2}
+    ]
+  }
+}

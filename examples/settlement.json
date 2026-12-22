@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "key": ["branch", "account"],
+  "legacy": {
+    "encoding": "cp037",
+    "length": 16,
+    "fields": [
+      {"name": "branch",  "type": "text",   "width": 2},
+      {"name": "account", "type": "text",   "width": 6},
+      {"name": "status",  "type": "text",   "width": 1},
+      {"name": "amount",  "type": "packed", "width": 5, "digits": 9, "scale": 2},
+      {"name": "days",    "type": "binary", "width": 2, "scale": 0}
+    ]
+  },
+  "candidate": {
+    "encoding": "ascii",
+    "length": 25,
+    "fields": [
+      {"name": "account", "type": "text",    "width": 6},
+      {"name": "branch",  "type": "text",    "width": 2},
+      {"name": "amount",  "type": "decimal", "width": 11, "scale": 2},
+      {"name": "days",    "type": "display", "width": 5, "scale": 0},
+      {"name": "status",  "type": "text",    "width": 1}
+    ]
+  }
+}
