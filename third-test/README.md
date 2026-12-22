@@ -1,12 +1,19 @@
 # The third test
 
-Status: Claude's 30 answers are in and scored. Gemini's haven't been run. The rules
-below were written before any answer was asked for (commit `d9b2a30`).
+Claude's 30 answers are in and scored. I haven't run Gemini yet. I wrote the rules
+below before I asked for any answer (commit `d9b2a30`).
 
-## The result so far
+## The question
 
-With Claude, the file setting fixed it. The comments made no difference that ten
-tries could show. Every answer is in [answers/](answers/) and its score is in
+My first version of the program told both AIs that its input file was lines of
+text, and both translations were unusable. When I corrected it I changed two
+things: the file setting, and some comments explaining that the file is binary. So
+which one fixed the translations?
+
+## What happened with Claude
+
+The file setting fixed it. The comments made no difference that ten tries could
+show. Every answer is in [answers/](answers/), and its score is in
 [RESULTS.md](RESULTS.md).
 
 | Version | File setting | Comments | Right on the real file |
@@ -15,23 +22,16 @@ tries could show. Every answer is in [answers/](answers/) and its score is in
 | C | Fixed records | Original | 10 of 10 |
 | B | Fixed records | Explaining | 10 of 10 |
 
-All ten version A translations were right on the file of lines, so they did what
-the setting said. On the real file, eight stopped with an error and two reported
-one account of 10,000 and no error. The COBOL compiled with that same wrong
-setting also reports one account of 10,000 and no error.
+All ten translations of version A were right on a file of lines, so they did what
+the setting said. On the real file, eight stopped with an error and two reported one
+account of 10,000 and no error. The COBOL compiled with that same wrong setting also
+reports one account of 10,000 and no error.
 
-All ten version A answers warned that this setting is risky for binary data. None
-of the ten programs could read the real file.
+All ten warned me that the setting is risky for binary data. None of the ten
+programs could read the real file.
 
-What this doesn't show: whether Gemini, or the models used in August, would do the
-same.
-
-## The question
-
-The early version of the program told both AIs that its input file was lines of
-text, and both translations were unusable. The corrected version changed two
-things: the file setting, and comments explaining that the file is binary. Which
-one fixed the translations?
+I can't tell you from this whether Gemini would do the same, or the models I used in
+August.
 
 ## The three versions
 
@@ -52,7 +52,7 @@ and changes nothing in how the program runs.
 - The request is the one used in August: *translate this COBOL program and its
   copybook to Java*. All three versions are sent under the name `ACCTPROC.cbl`.
 - The models are `claude-opus-5-6` and `gemini-3.8-flash`. They are not the August
-  models, which weren't recorded.
+  models, which I didn't record.
 - Every answer is saved unedited and counted. An answer that doesn't compile
   counts as not right. A request that fails before an answer arrives is sent again.
 - **Right** means the Java reads the 10,000 random accounts from the checker and
