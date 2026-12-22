@@ -1,8 +1,27 @@
 # COBOL Behavioral Equivalence — Two Independent Translations
 
 Published artifacts from behavioral equivalence validation passes on an
-AI-migrated COBOL batch program. Everything needed to check the work is here:
-source, three translations, the prompts used verbatim, and the findings.
+AI-migrated COBOL batch program: the source, three translations, the prompts,
+the findings, and a checker that runs the COBOL and the translations on the same
+files and compares what they write.
+
+```
+python3 checker/check.py
+```
+
+## What the checker found
+
+| On the same input | Run 1 | Run 2 |
+|---|---|---|
+| 10,000 random accounts | Every line identical to the COBOL's | Every amount right, every line laid out differently |
+| An account type the program doesn't name | Identical | Stops with an error |
+| A character above 0x7F in the account number | Identical | Stops with an error |
+| Text in the year-to-date field, which the COBOL never reads | Identical | Stops with an error |
+| Interest that pushes a balance past its field | Identical | Prints 1002916699.99 where the COBOL prints 2916699.99 |
+| A file cut off partway through the last record | Stops with an error | Leaves the last record out and reports no error |
+
+All 24 tests are in [checker/REPORT.md](checker/REPORT.md). How to install and run
+it, and what it can't tell you, is in [checker/README.md](checker/README.md).
 
 ## What this is
 
@@ -25,7 +44,9 @@ numeric-edited output picture.
 
 ## Method
 
-Two translations to Java, produced independently by different vendors' models.
+Two translations to Java, produced independently by different vendors' models:
+Claude Code (Run 1) and Google Gemini (Run 2). The model versions weren't
+recorded, so a rerun today may come out differently.
 Neither run received an archaeology pass, a validation checklist, or any
 indication of where the difficult constructs were. The prompt in both cases was
 a single line: *translate this COBOL program and its copybook to Java.*
@@ -43,6 +64,7 @@ of the experiment, and it accounts for part of what follows.
 
 | Path | What it is |
 |---|---|
+| `checker/` | Runs the COBOL and the translations on the same files and compares the output |
 | `cobol/ACCTREC_A2.cpy` | Copybook — the record layout |
 | `cobol/ACCTPROC.cbl` | The COBOL program under migration |
 | `cobol/ACCTPROC-precorrection.cbl` | The original fixture, declaring `LINE SEQUENTIAL`. What `run1-precorrection/` was generated against. |
@@ -54,8 +76,9 @@ of the experiment, and it accounts for part of what follows.
 | `findings-diff.md` | The two-run comparison |
 | `.gitattributes` | Disables line-ending normalization repo-wide, so every artifact round-trips byte-identical. |
 
-No translation in this repo has been edited. Where an output is wrong, that is
-the finding, not a defect to repair.
+`run1/` and `run2/` are unedited. Where an output is wrong, that is the finding,
+not a defect to repair. `run1-precorrection/` has one change: its `editBalance()`
+was rewritten after the first review (Finding 6 in `findings-report.md`).
 
 ## What both translations got right
 
@@ -74,8 +97,8 @@ divergences.
   than collapsing both COMPUTE statements into one expression. Collapsing them
   drifts by a cent on some records.
 - The `ACCT-DEPOSIT` 88-level gate preserved.
-- REDEFINES modeled as alternate views over shared bytes rather than as
-  separately parsed fields.
+- REDEFINES read from the same 18 bytes, as a deposit or a loan by account type,
+  rather than as unrelated parallel fields.
 
 The constructs most often named as what breaks AI migration were cleared by
 both runs in a single pass, off a one-line prompt.
@@ -87,7 +110,8 @@ both runs in a single pass, off a one-line prompt.
 | `PIC -(9)9.99` edited move | Dedicated picture-editor implementation | `toPlainString()` — variable width, no floating sign |
 | `PIC 9(05)` counters | Zero-padded | Unpadded (`PROCESSED=42`), widened to `long` |
 | Character encoding | Named as an open decision: ISO-8859-1 vs IBM037 | Hardcoded US-ASCII |
-| Unrecognized `ACCT-TYPE-CODE` | No pre-branch; offset views only | Anything other than `D` parsed as a loan record |
+| Unrecognized `ACCT-TYPE-CODE` | No pre-branch; offset views only | Anything other than `D` parsed as a loan record, which can stop the run |
+| Balance larger than `PIC S9(9)V99` | High-order digit dropped, as in the COBOL | Kept |
 | `DEP-INTEREST-YTD` | Untouched, as in source | Accumulated into during accrual |
 | Output line endings | Flagged as a byte-comparison decision | Silent |
 
@@ -97,19 +121,24 @@ both runs in a single pass, off a one-line prompt.
 accumulation into that field during interest accrual
 (`run2/AcctProc.java`, `accrueInterest()`).
 
-This is the most consequential error in either output, and the hardest class to
-catch on review. A dropped rule announces itself when output goes missing. An
-*added* rule is plausible, reads as correct, and is very likely true of the
-wider system somewhere — just not of this program. A reviewer comparing the
-Java against a mental model of what the system does will nod at it.
+The total never reaches the report. `ACCTPROC` doesn't write records back, so in
+this program the extra rule does no damage on clean data, and comparing output
+can't show it. It shows only when the field holds something that isn't a packed
+number: Run 2 stops, because it reads a field the COBOL never touches.
 
-### The quiet one
+In a program that saved the record, it would be a wrong balance on file. It is
+also the hardest class of error to catch on review. A dropped rule announces
+itself when output goes missing. An *added* rule is plausible, reads as correct,
+and is very likely true of the wider system somewhere — just not of this
+program. A reviewer comparing the Java against a mental model of what the system
+does will nod at it.
 
-Run 2 hardcodes US-ASCII, which silently substitutes any byte above 0x7F.
-Account numbers and holder names containing such bytes decode to replacement
-characters with no error raised. Both the packed and binary fields are
-unaffected — which means the corruption is confined to exactly the fields
-nobody validates numerically.
+### The loud one
+
+Run 2 hardcodes US-ASCII. A byte above 0x7F in an account number stops it with an
+error partway through the file, and the accounts after it never reach the report.
+The same byte in a holder name has no effect, because the program never prints
+names.
 
 ## The substrate result
 
@@ -119,14 +148,17 @@ The original fixture declared its input file `ORGANIZATION IS LINE SEQUENTIAL`
 while carrying COMP-3 and COMP binary fields in the record — a declaration that
 contradicts the content. Real COBOL does this.
 
-Both tools honored the declaration. Both read the record as character text,
-decoding a byte stream containing packed decimal through a character decoder,
-and treating digit counts as byte widths. Every field after the account type
-landed at the wrong offset. Unusable output, twice, for the same reason.
+`run1-precorrection/` honored the declaration. It reads the file as lines of
+text, and the file has no lines. Given three accounts it reports the first one
+correctly, writes a total of `PROCESSED=00001` and ends with no error. A byte
+above 0x7F anywhere stops it. With a line feed after each record it works, until
+ten overdraft days put the byte 0x0A inside a record.
 
-Changing the ENVIRONMENT DIVISION moved both outputs from unusable to
-substantially correct. Whether the ORGANIZATION clause alone was sufficient is
-an open question, stated below.
+The other tool's translation of this fixture was judged unusable for the same reason,
+but it isn't in this repo, so that half can't be checked here.
+
+Both translations of the corrected fixture were substantially correct. Whether
+the ORGANIZATION clause alone was sufficient is an open question, stated below.
 
 Both fixtures are here, and diffing them shows something worth being explicit
 about: two things changed, not one. The ORGANIZATION clause, and a header
@@ -137,8 +169,8 @@ own establish that the ORGANIZATION clause caused the change in output. The
 comments are a live alternative explanation and I did not control for them.
 
 A third fixture, identical to the pre-correction file except for the
-ORGANIZATION clause, is being run now to separate the two. Whatever it shows
-gets published here.
+ORGANIZATION clause, would separate the two. It has not been run yet. Whatever
+it shows gets published here.
 
 Everything in `run1-precorrection/` was generated against the pre-correction
 fixture; everything in `run1/` and `run2/` against the corrected one. Comments
@@ -148,7 +180,7 @@ pre-correction file.
 Run 1's `run1-precorrection/RecordParser.java` is worth reading directly: its
 header comment flags the contradiction, states the encoding cannot be settled
 from source alone, and instructs the reader to treat the parser as a
-placeholder. It produced wrong output anyway. Noticing did not save it.
+placeholder. The program still loses records. Noticing did not save it.
 
 This cuts against the reflex reading. The tools were not ignoring the record
 format; they were honoring a declaration that was wrong. Which means a
@@ -179,16 +211,27 @@ business means. Static analysis cannot close that gap, and a tool that verifies
 its output against the source will confirm a faithful translation of an
 ambiguous specification without ever flagging the ambiguity.
 
+## Corrections
+
+December 21, 2026. Running the programs showed that parts of the August write-up,
+which came from reading the code, were wrong:
+
+- It said Run 2 silently corrupts characters above 0x7F. In an account number it
+  stops with an error.
+- It said every field after the account type landed at the wrong offset in
+  `run1-precorrection/`. The offsets are right. The program loses every record
+  after the first.
+- It did not mention that Run 2 keeps a balance too large for its field.
+- It said no translation had been edited. One had, as noted under Contents.
+
 ## Honest limitations
 
 - Synthetic single-program fixture. No CICS, no DB2, no JCL, no call graph.
 - Run 1 self-verified by compiling and executing; Run 2 did not. Some of the
   divergence above is attributable to that difference rather than to
   translation quality.
-- Neither output was executed against a shared input file. This is a
-  code-level comparison, not a behavioral one. A byte-level diff of all three
-  programs' output against the same records is the stronger result and has not
-  been done yet. It is the next thing in this repo.
+- The checker compiles the COBOL with GnuCOBOL, not IBM's compiler, and the test
+  records are made up.
 - Run 2 used a general-purpose model, not a mainframe migration product.
   Nothing here is a claim about watsonx Code Assistant for Z, IBM Bob, or AWS
   Transform specifically.
@@ -196,5 +239,5 @@ ambiguous specification without ever flagging the ambiguity.
 
 ## Contact
 
-Josef Stephens — independent COBOL behavioral equivalence validation.
+Josef Stephens. [dragomansjourney.com](https://dragomansjourney.com/mainframe.html),
 [LinkedIn](https://www.linkedin.com/in/josef-stephens-aa2aa319a/)

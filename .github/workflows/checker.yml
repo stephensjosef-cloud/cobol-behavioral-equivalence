@@ -1,0 +1,24 @@
+name: checker
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GnuCOBOL and Java
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnucobol default-jdk-headless
+      - name: The results match the published report
+        run: python3 checker/check.py --verify
+      - name: The checker catches planted mistakes
+        run: python3 checker/check.py --selftest

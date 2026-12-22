@@ -1,7 +1,8 @@
 # Findings — Two Independent Translations of ACCTPROC
 
 **Subject:** `ACCTPROC.cbl` + `ACCTREC_A2.cpy` (synthetic; no client data)
-**Date:** 2026-08-03
+**Date:** 2026-08-03, corrected 2026-12-21 after running the programs (see
+"Corrections" in the README)
 
 ## Method
 
@@ -25,12 +26,12 @@ for part of what follows.
 An earlier version of this fixture, now published as
 `cobol/ACCTPROC-precorrection.cbl`, declared the input file `ORGANIZATION IS
 LINE SEQUENTIAL`. Both tools responded to that declaration by reading the
-record as character text — decoding a byte stream containing packed decimal
-through a character decoder, and treating digit counts as byte widths. Every
-field after the account type landed at the wrong offset.
+file as text. The Run 1 version of that is in `run1-precorrection/`: it reports
+the first account and loses the rest.
 
-Changing one line in the ENVIRONMENT DIVISION moved both outputs from
-unusable to substantially correct.
+Both translations of the corrected fixture were substantially correct. Two
+things changed between the fixtures, the ORGANIZATION clause and a header
+comment explaining the layout, so this does not show which one did it.
 
 This is worth stating because it cuts against the reflex reading. The tools
 were not ignoring the record format; they were honoring a declaration that was
@@ -53,8 +54,8 @@ client's.
   than collapsing both COMPUTE statements into one expression. Collapsing them
   drifts by a cent on some records.
 - The `ACCT-DEPOSIT` 88-level gate preserved.
-- REDEFINES modeled as alternate views over shared bytes rather than as
-  separate parsed fields.
+- REDEFINES read from the same 18 bytes, as a deposit or a loan by account type,
+  rather than as unrelated parallel fields.
 
 The constructs most often named as what breaks AI migration — packed decimal
 precision, rounding mode, copybook layout — were cleared by both runs in a
@@ -67,7 +68,7 @@ single pass.
 | `PIC -(9)9.99` edited move | Dedicated picture-editor implementation | `toPlainString()` — variable width, no floating sign |
 | `PIC 9(05)` counters | Zero-padded | Unpadded (`PROCESSED=42`), and widened to `long` |
 | Character encoding | Named as an open decision: ISO-8859-1 vs IBM037 | Hardcoded US-ASCII |
-| Unrecognized `ACCT-TYPE-CODE` | No pre-branch; offset views only | Anything other than `D` parsed as a loan record |
+| Unrecognized `ACCT-TYPE-CODE` | No pre-branch; offset views only | Anything other than `D` parsed as a loan record, which can stop the run |
 | `DEP-INTEREST-YTD` | Untouched, as in source | Accumulated into during accrual |
 | Output line endings | Flagged as a byte-comparison decision | Silent |
 
@@ -76,19 +77,19 @@ single pass.
 `ACCTPROC` does not read or write `DEP-INTEREST-YTD`. Run 2 added an
 accumulation into that field during interest accrual.
 
-This is the most consequential error in either output, and it is the hardest
-class to catch on review. A dropped rule announces itself when output goes
+The total never reaches the report, so comparing output can't show it. It was
+found by reading the code. It is also the hardest class of error to catch on
+review. A dropped rule announces itself when output goes
 missing. An *added* rule is plausible, reads as correct, and is very likely
 true of the wider system somewhere — just not of this program. A reviewer
 comparing the Java against a mental model of what the system does will nod at
 it.
 
-### The quiet one
+### The loud one
 
-Hardcoded US-ASCII silently substitutes any byte above 0x7F. Account numbers
-and holder names containing such bytes decode to replacement characters with no
-error raised. Both the packed and binary fields are unaffected, which means the
-corruption is confined to exactly the fields nobody validates numerically.
+Run 2 hardcodes US-ASCII. A byte above 0x7F in an account number stops the run
+with an error. The same byte in a holder name has no effect, because the program
+never prints names.
 
 ## The finding neither translation could resolve
 
@@ -117,8 +118,6 @@ an ambiguous specification without ever flagging the ambiguity.
 - Run 1 self-verified by compiling and executing; Run 2 did not. Some of the
   divergence above is attributable to that difference rather than to
   translation quality.
-- Neither output was executed against a shared input file, so this is a
-  code-level comparison, not a behavioral one. A byte-level diff of both
-  programs' output against the same records would be a stronger result and has
-  not been done.
+- This is a code-level comparison. The programs were run on shared input files
+  later; those results are in `checker/REPORT.md`.
 - One reviewer, no second opinion on the findings themselves.
