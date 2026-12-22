@@ -72,6 +72,8 @@ of the experiment, and it accounts for part of what follows.
 | `cobol/ACCTREC_A2.cpy` | Copybook — the record layout |
 | `cobol/ACCTPROC.cbl` | The COBOL program under migration |
 | `cobol/ACCTPROC-precorrection.cbl` | The original fixture, declaring `LINE SEQUENTIAL`. What `run1-precorrection/` was generated against. |
+| `cobol/ACCTPROC-clause-only.cbl` | The original fixture with only the `ORGANIZATION` clause changed. For the third test. |
+| `third-test/` | The third test: its rules, and the scripts that run and score it. Not run yet. |
 | `run1/` | Translation 1, against the corrected fixture |
 | `run2/` | Translation 2, independent vendor, against the corrected fixture |
 | `run1-precorrection/` | Translation 1, against the original fixture. See below. |
@@ -187,8 +189,10 @@ own establish that the ORGANIZATION clause caused the change in output. The
 comments are a live alternative explanation and I did not control for them.
 
 A third fixture, identical to the pre-correction file except for the
-ORGANIZATION clause, would separate the two. It has not been run yet. Whatever
-it shows gets published here.
+ORGANIZATION clause, would separate the two. It is now in the repo as
+`cobol/ACCTPROC-clause-only.cbl`, and [third-test/](third-test/README.md) holds
+the rules and the scripts for running it ten times per version with each AI. It
+has not been run yet. Whatever it shows gets published here.
 
 Everything in `run1-precorrection/` was generated against the pre-correction
 fixture; everything in `run1/` and `run2/` against the corrected one. Comments
