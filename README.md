@@ -141,8 +141,8 @@ Run 1 did see the question coming. A comment in `run1/CobolCodec.java` says to s
 too, and Run 1 still pays 0.00, because `acctTypeCode()` in
 `run1/AccountRecord.java` reads the type byte without using that setting.
 
-Then the checker changes that one line too, so the type byte goes through the same
-setting. Run 1 pays all 113,102,461.94, and every line of its report matches the
+Then the checker fixes that line, so the byte that says deposit or loan is read
+through the setting as well. Run 1 pays all 113,102,461.94, and every line of its report matches the
 COBOL's. I left the mistake in `run1/`. The fix is only made in a copy.
 
 ### The one that stops
