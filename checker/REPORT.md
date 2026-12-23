@@ -69,7 +69,12 @@ for an ordinary `D` too. No IBM mainframe has confirmed this result.
 | COBOL | ordinary | 10,000 | 5,008 of 5,008 | 113,102,461.94 | no error |
 | run1 | mainframe | 10,000 | 0 of 5,008 | 0.00 | no error |
 | run1, with its `ENCODING` set to IBM037 | mainframe | 10,000 | 0 of 5,008 | 0.00 | no error |
+| run1, with that and one more line changed | mainframe | 10,000 | 5,008 of 5,008 | 113,102,461.94 | no error |
 | run2 | mainframe | 0 |  |  | stopped: IllegalArgumentException |
+
+The one more line is in `AccountRecord.java`, where the type byte is read. With that byte
+read through `ENCODING` too, 10,001 of the COBOL's 10,001 report lines match, spaces
+included. Both edits are made in a copy. `run1/` is unchanged.
 
 ## 100,000 accounts
 

@@ -49,6 +49,26 @@ def build_java(source, target):
     build(["javac", "-encoding", "UTF-8", "-d", target, *sorted(source.glob("*.java"))])
 
 
+# Edits tried on copies of run1 for a file off a mainframe: (file, old, new).
+# CobolCodec.java says to make the first one. The second reads the type byte through it.
+SET_ENCODING = ("CobolCodec.java", 'Charset.forName("ISO-8859-1")', 'Charset.forName("IBM037")')
+READ_TYPE = ("AccountRecord.java", "(char) (image[OFF_TYPE_CODE] & 0xFF)",
+             "CobolCodec.getAlphanumeric(image, OFF_TYPE_CODE, 1).charAt(0)")
+
+
+def edited_run1(scratch, name, edits):
+    """Build a copy of run1 with some edits, and return the command that runs it."""
+    source = scratch / f"{name}-source"
+    shutil.copytree(REPO / "run1", source)
+    for file, old, new in edits:
+        text = (source / file).read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            sys.exit(f"cannot find the line to edit in run1/{file}")
+        (source / file).write_text(text.replace(old, new), encoding="utf-8")
+    build_java(source, scratch / name)
+    return ["java", "-cp", str(scratch / name), "legacybridge.demo.AcctProc"]
+
+
 def run(command, data):
     """Run one program in its own empty folder, holding only ACCTREC.DAT."""
     with tempfile.TemporaryDirectory() as folder:
@@ -111,7 +131,7 @@ def show(result):
     return lines
 
 
-def write_report(programs, precorrection, run1_ebcdic):
+def write_report(programs, precorrection, run1_ebcdic, run1_repaired):
     names = [name for name, _ in programs[1:]]
     out = [
         "# What the checker found",
@@ -175,7 +195,7 @@ def write_report(programs, precorrection, run1_ebcdic):
         same_values = sum(a == b for a, b in zip(want_values, got))
         stopped = f" (stopped: {result.error})" if result.code != 0 else ""
         out.append(f"| {label} | {len(lines):,}{stopped} | {same:,} | {same_values:,} |")
-    out += mainframe_section(programs, run1_ebcdic, data, original)
+    out += mainframe_section(programs, run1_ebcdic, run1_repaired, data, original)
     out += counter_section(programs)
     out += precorrection_section(precorrection, data)
     out += ["", "## Reports that differ in more than layout", "", *details]
@@ -193,7 +213,7 @@ def balances(output, encoding):
     return [int(Decimal(amount) * 100) for amount in re.findall(r"BAL= *(-?\d+\.\d\d)", text)]
 
 
-def mainframe_section(programs, run1_ebcdic, data, original):
+def mainframe_section(programs, run1_ebcdic, run1_repaired, data, original):
     """The translations read the random accounts as a mainframe would store them."""
     records = [data[i:i + RECORD_LENGTH] for i in range(0, len(data), RECORD_LENGTH)]
     before = [packed_cents(r[41:47]) for r in records]
@@ -202,6 +222,7 @@ def mainframe_section(programs, run1_ebcdic, data, original):
     _, (run1, run1_command), (run2, run2_command) = programs
     rows = [(run1, run1_command, "latin-1"),
             (f"{run1}, with its `ENCODING` set to IBM037", run1_ebcdic, "cp037"),
+            (f"{run1}, with that and one more line changed", run1_repaired, "cp037"),
             (run2, run2_command, "latin-1")]
     results = run_all([(command, converted) for _, command, _ in rows])
 
@@ -227,6 +248,16 @@ def mainframe_section(programs, run1_ebcdic, data, original):
         else:
             paid = total = ""
         out.append(f"| {label} | {file} | {len(after):,} | {paid} | {total} | {ending} |")
+
+    repaired = results[2].output.decode("cp037").splitlines()
+    expected = original.output.decode("ascii").splitlines()
+    same = sum(a == b for a, b in zip(repaired, expected))
+    out += [
+        "",
+        f"The one more line is in `{READ_TYPE[0]}`, where the type byte is read. With that byte",
+        f"read through `ENCODING` too, {same:,} of the COBOL's {len(expected):,} report lines match, spaces",
+        "included. Both edits are made in a copy. `run1/` is unchanged.",
+    ]
     return out
 
 
@@ -339,18 +370,10 @@ def main():
             commands[name] = ["java", "-cp", str(scratch / name), main_class]
         programs = [("COBOL", cobol)] + [(name, commands[name]) for name, _, _ in TRANSLATIONS]
 
-        # run1's CobolCodec.java says to change this constant for a file off a mainframe.
-        edited, setting = scratch / "run1-ebcdic-source", 'Charset.forName("ISO-8859-1")'
-        shutil.copytree(REPO / "run1", edited)
-        codec = (edited / "CobolCodec.java").read_text(encoding="utf-8")
-        if codec.count(setting) != 1:
-            sys.exit("cannot find run1's ENCODING constant")
-        (edited / "CobolCodec.java").write_text(
-            codec.replace(setting, 'Charset.forName("IBM037")'), encoding="utf-8")
-        build_java(edited, scratch / "run1-ebcdic")
-        run1_ebcdic = ["java", "-cp", str(scratch / "run1-ebcdic"), "legacybridge.demo.AcctProc"]
+        run1_ebcdic = edited_run1(scratch, "run1-ebcdic", [SET_ENCODING])
+        run1_repaired = edited_run1(scratch, "run1-repaired", [SET_ENCODING, READ_TYPE])
 
-        report = write_report(programs, commands[PRECORRECTION[0]], run1_ebcdic)
+        report = write_report(programs, commands[PRECORRECTION[0]], run1_ebcdic, run1_repaired)
 
     if option == "--verify":
         if not REPORT.exists() or REPORT.read_text(encoding="utf-8") != report:
